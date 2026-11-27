@@ -4,36 +4,43 @@
 #include <stdexcept>
 
 namespace {
-const sf::Color background(17, 24, 39);
-const sf::Color surface(30, 41, 59);
-const sf::Color muted(157, 174, 198);
-const sf::Color accent(56, 189, 248);
-const sf::Color green(110, 231, 183);
-const sf::Color red(253, 164, 175);
+const sf::Color background(235, 235, 235);
+const sf::Color surface(215, 215, 215);
+const sf::Color muted(90, 90, 90);
+const sf::Color accent(45, 100, 160);
+const sf::Color green(25, 115, 50);
+const sf::Color red(180, 35, 35);
 const char* names[] = {"Лёгкий", "Средний", "Сложный"};
 }
 
 Game::Game(const std::filesystem::path& assets)
-    : window(sf::VideoMode({1040, 820}), sf::String(U"Сапёр | Лабораторная №5"),
+    : window(sf::VideoMode({520, 508}), sf::String(U"Сапёр"),
              sf::Style::Titlebar | sf::Style::Close) {
     if (!font.openFromFile(assets / "NotoSans.ttf"))
         throw std::runtime_error("Cannot load assets/NotoSans.ttf");
     if (!tiles.loadFromFile(assets / "tiles.png") || tiles.getSize() != sf::Vector2u(480, 32))
         throw std::runtime_error("Cannot load 480x32 assets/tiles.png");
-    for (int i = 0; i < 3; ++i)
-        difficulties[i] = {{28.f + i * 148.f, 100.f}, {140.f, 38.f}};
+    layout();
     window.setFramerateLimit(60);
     window.setKeyRepeatEnabled(false);
 }
 
-float Game::cell_size() const {
+void Game::layout() {
     const auto& s = board.get_settings();
-    return std::min({40.f, 960.f / s.width, 464.f / s.height});
+    const unsigned width = std::max(520, s.width * 32 + 32);
+    const unsigned height = s.height * 32 + 220;
+    window.setSize({width, height});
+    window.setView(sf::View(sf::FloatRect({0, 0}, {static_cast<float>(width), static_cast<float>(height)})));
+    const float button_width = (width - 56.f) / 3.f;
+    for (int i = 0; i < 3; ++i)
+        difficulties[i] = {{16.f + i * (button_width + 12.f), 16}, {button_width, 34}};
+    restart = {{width - 174.f, 62}, {158, 34}};
 }
+float Game::cell_size() const { return 32.f; }
 sf::FloatRect Game::field_rect() const {
     const auto& s = board.get_settings();
     const float w = s.width * cell_size(), h = s.height * cell_size();
-    return {{(1040.f - w) / 2.f, 284.f + (464.f - h) / 2.f}, {w, h}};
+    return {{(window.getView().getSize().x - w) / 2.f, 170}, {w, h}};
 }
 bool Game::start_game() {
     const Settings preset = Settings::difficulty(level);
@@ -43,6 +50,7 @@ bool Game::start_game() {
         Settings next{preset.width, preset.height, mines};
         next.validate();
         board.reset(next);
+        layout();
         mine_input = std::to_string(mines);
         message.clear();
         editing = false;
@@ -66,14 +74,6 @@ void Game::click(sf::Vector2i position, sf::Mouse::Button mouse_button) {
             }
         }
         if (restart.contains(p)) { start_game(); return; }
-        if (minus.contains(p) || plus.contains(p)) {
-            const int current = mine_input.empty() ? 1 : std::stoi(mine_input);
-            const auto s = Settings::difficulty(level);
-            mine_input = std::to_string(std::clamp(current + (plus.contains(p) ? 1 : -1),
-                                                  1, s.width * s.height - 1));
-            message.clear();
-            return;
-        }
         if (random_button.contains(p)) {
             const auto s = Settings::difficulty(level);
             std::uniform_int_distribution<int> count(s.width * s.height / 10, s.width * s.height / 4);
@@ -110,72 +110,65 @@ void Game::handle(const sf::Event& event) {
             mine_input += static_cast<char>(entered->unicode);
     }
 }
-void Game::text(const std::string& value, float x, float y, unsigned size, sf::Color color) {
+void Game::text(sf::RenderTarget& target, const std::string& value, float x, float y, unsigned size, sf::Color color) {
     sf::Text label(font, sf::String::fromUtf8(value.begin(), value.end()), size);
     label.setPosition({x, y});
     label.setFillColor(color);
-    window.draw(label);
+    target.draw(label);
 }
-void Game::panel(sf::FloatRect rect, sf::Color color) {
+void Game::panel(sf::RenderTarget& target, sf::FloatRect rect, sf::Color color) {
     sf::RectangleShape shape(rect.size);
     shape.setPosition(rect.position);
     shape.setFillColor(color);
-    window.draw(shape);
+    target.draw(shape);
 }
-void Game::button(sf::FloatRect rect, const std::string& label, bool selected) {
+void Game::button(sf::RenderTarget& target, sf::FloatRect rect, const std::string& label, bool selected) {
     const bool hover = rect.contains(window.mapPixelToCoords(sf::Mouse::getPosition(window)));
-    panel(rect, selected ? sf::Color(14, 116, 144) : hover ? sf::Color(51, 65, 85) : surface);
-    text(label, rect.position.x + 12, rect.position.y + 7, 16);
+    const sf::Color fill = selected ? accent : hover ? sf::Color(200, 200, 200) : surface;
+    panel(target, rect, fill);
+    text(target, label, rect.position.x + 12, rect.position.y + 5, 16, selected ? sf::Color::White : sf::Color(30, 30, 30));
 }
-void Game::draw() {
-    window.clear(background);
-    text("САПЁР", 28, 17, 34);
-    text("Лабораторная №5  /  Наследование и полиморфизм", 191, 35, 16, muted);
-    text("Откройте все безопасные клетки или точно отметьте все мины.", 28, 66, 16, muted);
-    for (int i = 0; i < 3; ++i) button(difficulties[i], names[i], level == i);
-    text("Мины", 500, 108, 16, muted);
-    panel(input, editing ? sf::Color(55, 65, 81) : surface);
-    text(mine_input + (editing ? "|" : ""), 578, 107, 18, editing ? accent : sf::Color::White);
-    button(minus, "−"); button(plus, "+");
-    button(random_button, "Случайно"); button(restart, "Новая игра", true);
+void Game::draw(sf::RenderTarget& target) {
+    target.clear(background);
+    for (int i = 0; i < 3; ++i) button(target, difficulties[i], names[i], level == i);
+    text(target, "Мины:", 16, 68, 16);
+    panel(target, input, sf::Color::White);
+    text(target, mine_input + (editing ? "|" : ""), 82, 66, 18, editing ? accent : sf::Color(30, 30, 30));
+    button(target, random_button, "Случайно"); button(target, restart, "Новая игра", true);
 
     const auto stats = board.statistics();
     const auto s = board.get_settings();
-    panel({{28, 159}, {294, 69}}, surface);
-    panel({{334, 159}, {294, 69}}, surface);
-    panel({{640, 159}, {372, 69}}, surface);
-    text("ФЛАГИ / МИНЫ", 43, 168, 12, muted);
-    text(std::to_string(stats.flags) + " / " + std::to_string(stats.total), 43, 185, 24, accent);
-    text("ОТКРЫТО БЕЗОПАСНЫХ", 349, 168, 12, muted);
-    text(std::to_string(stats.opened) + " / " + std::to_string(s.width * s.height - s.mines), 349, 185, 24);
-    text("ПОЛЕ / СОСЕДСТВО", 655, 168, 12, muted);
-    text(std::to_string(s.width) + " × " + std::to_string(s.height) + "  /  8 соседей", 655, 189, 20);
+    text(target, "Флаги: " + std::to_string(stats.flags) + " / " + std::to_string(stats.total), 16, 108, 16);
+    text(target, "Открыто: " + std::to_string(stats.opened) + " / " +
+         std::to_string(s.width * s.height - s.mines), 270, 108, 16);
 
-    if (!message.empty()) text(message, 28, 241, 18, red);
+    if (!message.empty()) text(target, message, 16, 136, 16, red);
     else if (board.finished()) {
         const bool won = board.get_state() == GameState::Won;
-        text(won ? "Победа!" : "Вы открыли мину.", 28, 241, 19, won ? green : red);
-        text("Найдено мин флагами: " + std::to_string(stats.found) + " из " + std::to_string(stats.total) +
-             ". Новая игра — кнопка или R.", 275, 244, 17, muted);
+        text(target, std::string(won ? "Победа!" : "Поражение.") + " Найдено мин: " +
+             std::to_string(stats.found) + " из " + std::to_string(stats.total), 16, 136, 16, won ? green : red);
     } else if (mine_input != std::to_string(s.mines)) {
-        text("Новое число мин применится по кнопке «Новая игра».", 28, 241, 18, accent);
+        text(target, "Нажмите «Новая игра», чтобы применить число мин.", 16, 136, 16, accent);
     } else {
-        text(board.get_state() == GameState::Ready ? "Первое открытие всегда безопасно. Выберите клетку." :
-             "Число в клетке показывает количество мин среди восьми соседей.", 28, 241, 18, muted);
+        text(target, board.get_state() == GameState::Ready ? "Первый ход безопасен." :
+             "ЛКМ — открыть, ПКМ — поставить флаг.", 16, 136, 16, muted);
     }
 
     const auto field = field_rect();
-    panel({field.position - sf::Vector2f(6, 6), field.size + sf::Vector2f(12, 12)}, surface);
+    panel(target, {field.position - sf::Vector2f(3, 3), field.size + sf::Vector2f(6, 6)}, sf::Color(160, 160, 160));
     for (int y = 0; y < s.height; ++y) {
         for (int x = 0; x < s.width; ++x) {
             const int tile = static_cast<int>(board.at(x, y).texture(board.finished()));
             sf::Sprite sprite(tiles, {{tile * 32, 0}, {32, 32}});
             sprite.setScale({cell_size() / 32.f, cell_size() / 32.f});
             sprite.setPosition(field.position + sf::Vector2f(x * cell_size(), y * cell_size()));
-            window.draw(sprite);
+            target.draw(sprite);
         }
     }
-    text("ЛКМ — открыть     ПКМ / Ctrl+ЛКМ — флаг     R / F2 — новая игра     Esc — выход", 28, 780, 15, muted);
+    text(target, "ЛКМ — открыть   ПКМ / Ctrl+ЛКМ — флаг   R — заново", 16, window.getView().getSize().y - 30, 14, muted);
+}
+void Game::draw() {
+    draw(window);
     window.display();
 }
 void Game::run() {

@@ -20,21 +20,21 @@ private:
     bool editing = false;
     std::mt19937 random{std::random_device{}()};
     std::array<sf::FloatRect, 3> difficulties;
-    sf::FloatRect input{{566, 100}, {86, 38}};
-    sf::FloatRect minus{{660, 100}, {36, 38}};
-    sf::FloatRect plus{{702, 100}, {36, 38}};
-    sf::FloatRect random_button{{748, 100}, {122, 38}};
-    sf::FloatRect restart{{882, 100}, {130, 38}};
+    sf::FloatRect input{{74, 62}, {64, 34}};
+    sf::FloatRect random_button{{150, 62}, {114, 34}};
+    sf::FloatRect restart;
 
+    void layout();
     float cell_size() const;
     sf::FloatRect field_rect() const;
     bool start_game();
     void click(sf::Vector2i position, sf::Mouse::Button button);
     void handle(const sf::Event& event);
-    void text(const std::string& value, float x, float y, unsigned size,
-              sf::Color color = sf::Color(232, 238, 247));
-    void panel(sf::FloatRect rect, sf::Color color);
-    void button(sf::FloatRect rect, const std::string& label, bool selected = false);
+    void text(sf::RenderTarget& target, const std::string& value, float x, float y, unsigned size,
+              sf::Color color = sf::Color(30, 30, 30));
+    void panel(sf::RenderTarget& target, sf::FloatRect rect, sf::Color color);
+    void button(sf::RenderTarget& target, sf::FloatRect rect, const std::string& label, bool selected = false);
+    void draw(sf::RenderTarget& target);
     void draw();
 
 public:
