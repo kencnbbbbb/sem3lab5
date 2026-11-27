@@ -1,0 +1,9 @@
+/build/
+*.o
+*.d
+*.dSYM/
+.DS_Store
+.idea/
+.vscode/
+*~
+*.log
